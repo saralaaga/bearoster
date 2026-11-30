@@ -15,7 +15,11 @@ guard let sourceImage = NSImage(contentsOf: source) else {
     fatalError("Could not read \(source.path)")
 }
 
-func renderPNG(side: Int) -> Data {
+/// macOS standard app-icon margin: artwork occupies 824/1024 (~80.5%) of the
+/// canvas, centered, so the icon matches the visual weight of other apps.
+let iconArtRatio = 824.0 / 1024.0
+
+func renderPNG(side: Int, padded: Bool = true) -> Data {
     guard let bitmap = NSBitmapImageRep(
         bitmapDataPlanes: nil,
         pixelsWide: side,
@@ -31,15 +35,21 @@ func renderPNG(side: Int) -> Data {
         fatalError("Could not allocate \(side)x\(side)")
     }
 
-    let rect = NSRect(x: 0, y: 0, width: side, height: side)
-    bitmap.size = rect.size
+    let canvas = NSRect(x: 0, y: 0, width: side, height: side)
+    bitmap.size = canvas.size
 
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
     NSGraphicsContext.current?.imageInterpolation = .high
     NSColor.clear.setFill()
-    rect.fill()
-    sourceImage.draw(in: rect, from: .zero, operation: .copy, fraction: 1)
+    canvas.fill()
+    let artRect = padded
+        ? NSRect(x: Double(side) * (1 - iconArtRatio) / 2,
+                 y: Double(side) * (1 - iconArtRatio) / 2,
+                 width: Double(side) * iconArtRatio,
+                 height: Double(side) * iconArtRatio)
+        : canvas
+    sourceImage.draw(in: artRect, from: .zero, operation: .copy, fraction: 1)
     NSGraphicsContext.restoreGraphicsState()
 
     guard let data = bitmap.representation(using: .png, properties: [:]) else {
@@ -94,8 +104,8 @@ for element in icnsElements {
 }
 try icnsData.write(to: icns)
 
-try renderPNG(side: 2048).write(to: preview2048)
-try renderPNG(side: 1536).write(to: previewCropped)
+try renderPNG(side: 2048, padded: false).write(to: preview2048)
+try renderPNG(side: 1536, padded: false).write(to: previewCropped)
 
 guard let tiffData = NSImage(data: renderPNG(side: 1024))?.tiffRepresentation else {
     fatalError("Could not encode TIFF")
